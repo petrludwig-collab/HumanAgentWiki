@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import pytest
 
 INSTALL = Path(__file__).resolve().parents[1] / "install.sh"
@@ -219,9 +220,25 @@ def test_no_restart_while_the_mcp_is_still_down(tmp_path):
     assert 'MCP not answering yet' in out
 
 
+def fake_keeper_pid_checker(work):
+    """The shell fixture starts sleep, not a Linux wiki process; stub only ownership.
+
+    Actual procfs argument and checkout matching are tested in test_keeper_pid.py.
+    """
+    (work / ".venv/bin").mkdir(parents=True)
+    (work / ".venv/bin/python").symlink_to(sys.executable)
+    (work / "keeper_pid.py").write_text(
+        "import os, sys\n"
+        "try: os.kill(int(sys.argv[2]), 0)\n"
+        "except ProcessLookupError: sys.exit(3)\n"
+        "except (OSError, ValueError): sys.exit(2)\n"
+    )
+
+
 def test_reboot_keeper_starts_missing_servers_once(tmp_path):
     work = tmp_path / 'wiki'
     (work / 'state').mkdir(parents=True)
+    fake_keeper_pid_checker(work)
     starts = tmp_path / 'starts.log'
     haw = work / 'haw'
     haw.write_text(f'#!/bin/bash\necho "$1" >> {starts}\nexec sleep 30\n')
@@ -242,7 +259,8 @@ def test_reboot_keeper_starts_missing_servers_once(tmp_path):
     assert result.stdout.count('# humanagentwiki-keep') == 2
     try:
         for _ in range(2):   # second run must not start duplicates
-            subprocess.run(['/bin/bash', str(work / 'state' / 'keep.sh')], check=True, timeout=10)
+            subprocess.run(['/bin/bash', str(work / 'state' / 'keep.sh')], check=True, timeout=10,
+                           env={**os.environ, 'HAW_UPTIME':'99999'})
             import time; time.sleep(0.5)
         assert sorted(starts.read_text().split()) == ['serve', 'web']
     finally:
@@ -254,6 +272,7 @@ def test_reboot_keeper_starts_missing_servers_once(tmp_path):
 def test_keeper_restarts_agents_after_boot_once_the_mcp_answers(tmp_path):
     work = tmp_path / 'wiki'
     (work / 'state').mkdir(parents=True)
+    fake_keeper_pid_checker(work)
     haw = work / 'haw'
     haw.write_text('#!/bin/bash\nexec sleep 30\n')
     haw.chmod(0o755)

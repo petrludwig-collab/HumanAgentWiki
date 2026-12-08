@@ -4,6 +4,14 @@ All notable changes to HumanAgentWiki are recorded here. Format based on
 [Keep a Changelog](https://keepachangelog.com/), and this project aims to follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+- Newly generated Linux reboot keepers verify the saved PID against the exact
+  wiki checkout and service rather than accepting an unrelated live process.
+  Unreadable ownership is reported without launching a duplicate. No process
+  is killed by this check.
+
 ## [1.2.4] - 2026-10-21
 
 ### Fixed
