@@ -133,7 +133,40 @@ Then point any MCP client at `http://127.0.0.1:8802/mcp`. For Claude Code:
 claude mcp add --transport http humanagentwiki http://127.0.0.1:8802/mcp
 ```
 
-Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`.
+Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`, `brain_write`, `brain_lint`.
+
+`brain_lint(limit=50)` checks the current Markdown sources of files registered in
+the index for unresolved or ambiguous wikilinks and isolated notes. It is
+read-only: no embedding, reindex, note edits or automatic repairs. Markdown
+code spans, fenced/indented code, embeds and local heading-only links are
+ignored. Escaped closing delimiters and link candidates containing backticks
+are not interpreted as wikilinks. Note paths (including relative paths), filename stems and frontmatter
+titles match case-insensitively with Unicode normalization. Aliases (including
+Obsidian's escaped table alias pipe) and heading suffixes are stripped; heading
+existence is not checked. Category-only links,
+self-links and synthetic category/tag edges do not count as inter-note edges.
+Ambiguous links are reported separately and their potential endpoints are not
+declared orphans. This is a source-level note audit, not a reconstruction of
+the UI graph or a semantic contradiction detector.
+
+Only registered files are inspected, so an unresolved target can be an
+unindexed or intentionally excluded note. Source edits since indexing may
+make this report differ from the stored graph. A missing, unreadable,
+symlinked, non-regular or oversized source makes the report incomplete;
+broken/ambiguous/orphan results are suppressed rather than guessed. The audit
+stops on the first source error. The configured vault root is trusted, but
+symlinks below it are not followed. Limits are 10,000 registered notes, 1 MB
+per note, 32 MB of source text total, 10,000 opening square brackets per note,
+and 100,000 distinct per-note link targets across the audit. Markdown nesting
+near the parser limit also results in an incomplete report. Each result list
+is limited to 1–100 entries (default 50);
+`counts` and `truncated` indicate the full result size, when complete. A vault
+above the note limit reports only a lower bound (`registered_at_least`). Long
+link targets are shortened to 300 characters; at most 10 candidate paths are
+shown per ambiguous link.
+Use only with trusted MCP clients: filenames and link targets are private
+vault content. The tool uses a Markdown parser (install updated requirements
+before using it) and needs the existing database/index, but not a new model.
 
 ## Web UI
 

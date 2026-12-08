@@ -5,3 +5,4 @@ torch>=2.2
 mcp>=1.2,<2
 fastapi>=0.110
 uvicorn>=0.29
+markdown-it-py>=3,<5

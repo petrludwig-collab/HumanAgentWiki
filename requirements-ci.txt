@@ -6,5 +6,6 @@ pgvector>=0.2.5
 mcp>=1.2,<2
 fastapi>=0.110
 uvicorn>=0.29
+markdown-it-py>=3,<5
 pytest>=8.0
 pyflakes>=3.2
