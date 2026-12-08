@@ -133,7 +133,22 @@ Then point any MCP client at `http://127.0.0.1:8802/mcp`. For Claude Code:
 claude mcp add --transport http humanagentwiki http://127.0.0.1:8802/mcp
 ```
 
-Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`.
+Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`, `brain_write`, `brain_index`.
+
+Use `brain_index(limit=50, after="")` to orient an agent before searching. It reads
+the existing index (one entry per registered Markdown file) without computing
+embeddings, scanning the notes directory or writing anything. Each entry has
+`file`, `title`, `category`, `node_type`, a short one-line `description` and
+`indexed` (UTC date of last index registration), plus a `recency` label: hot
+(0–7 days), warm (8–30), cold (over 30), or unknown. The description uses
+frontmatter description when available, otherwise the first indexed chunk;
+missing chunk metadata is reported as null/empty rather than invented.
+A reindex can make old notes appear hot: this date is not a content freshness
+guarantee. Follow the returned `next_cursor` as `after` until it is null (limit
+1–100 per page). Concurrent index changes can alter subsequent pages; this
+is a live catalog, not a consistent snapshot. Use `brain_get` for full text.
+Like the other read tools, the catalog exposes private indexed content to
+authorized MCP clients. Server startup still warms up the embedding model.
 
 ## Web UI
 
