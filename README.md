@@ -133,7 +133,33 @@ Then point any MCP client at `http://127.0.0.1:8802/mcp`. For Claude Code:
 claude mcp add --transport http humanagentwiki http://127.0.0.1:8802/mcp
 ```
 
-Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`.
+Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`, `brain_write`.
+
+### Typed notes
+
+Use the Markdown frontmatter field `type:` to distinguish note lifecycles:
+
+| Type | Meaning |
+| --- | --- |
+| `note` | Ordinary note (default) |
+| `hub` | Topic hub, retains the existing graph appearance |
+| `evergreen` | Long-lived knowledge; still verify when relevant |
+| `point-in-time` | Observation or log tied to a particular time |
+| `runnable` | Operational recipe or procedure; never automatically executed |
+
+All chunks inherit the note type. `brain_search(query, node_type="runnable")`
+filters both retrieval branches; omit the filter for all types. `brain_write`
+accepts these five exact values. Omit the type (or send null) to preserve
+an existing declaration or default to ordinary note on creation. Explicit
+`note` resets the type. The web note editor offers the same choices, and
+its default preserves existing metadata. Unknown existing frontmatter types
+are preserved on an omitted update and index as ordinary notes.
+
+No database migration or ranking changes are required. Existing unchanged
+files with the new type declarations need reindexing (for example
+`python cli.py index --full`, which rebuilds embeddings) before filtering
+reflects those declarations. The types are labels, not expiry policies,
+automatic trust scores or execution permissions.
 
 ## Web UI
 

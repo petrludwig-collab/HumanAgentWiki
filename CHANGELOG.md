@@ -4,6 +4,11 @@ All notable changes to HumanAgentWiki are recorded here. Format based on
 [Keep a Changelog](https://keepachangelog.com/), and this project aims to follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- Typed notes (`evergreen`, `point-in-time`, `runnable`) in indexing, MCP and the web editor, with backward-compatible `note` and `hub` types (#2).
+
 ## [1.2.4] - 2026-10-21
 
 ### Fixed

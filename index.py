@@ -113,6 +113,14 @@ def category_label(raw):
     return CATEGORY_LABELS.get(raw) or CATEGORY_LABELS.get(str(raw).lower()) or (raw[:1].upper() + raw[1:])
 
 
+NOTE_TYPES = ("note", "hub", "evergreen", "point-in-time", "runnable")
+
+
+def indexed_note_type(value):
+    """Keep unknown legacy frontmatter compatible with ordinary note indexing."""
+    return value if value in NOTE_TYPES else "note"
+
+
 def process_file(path):
     rel = os.path.relpath(path, NOTES_DIR)
     with open(path, encoding='utf-8') as f:
@@ -123,7 +131,7 @@ def process_file(path):
     if str(raw).strip().lower() == 'uncategorized':   # placeholder -> fall back to project/folder
         raw = fm.get('project') or category_of(rel)
     category = category_label(raw)
-    node_type = 'hub' if fm.get('type') == 'hub' else 'note'
+    node_type = indexed_note_type(fm.get('type'))
     tags = [t.strip().strip('"').strip("'") for t in re.sub(r'[\[\]]', '', fm.get('tags', '')).split(',') if t.strip()]
     out = []
     for header, content in split_blocks(body):
