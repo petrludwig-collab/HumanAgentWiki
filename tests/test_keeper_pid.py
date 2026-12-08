@@ -46,6 +46,11 @@ def generated_keeper(tmp_path, decision, *, boot=False):
            "HAW_UPTIME": "60" if boot else "99999"}
     result = subprocess.run(["/bin/bash", str(work / "state/keep.sh")],
                             env=env, capture_output=True, text=True, timeout=10)
+    # PID writes are synchronous, so a wrongly launched background process
+    # cannot evade the negative assertion by delaying its log write.
+    for mode, value in decisions.items():
+        if value != 3:
+            assert (work / "state" / (mode + ".pid")).read_text() == str(os.getpid())
     deadline = time.monotonic() + 2
     expected_starts = sum(value == 3 for value in decisions.values())
     while time.monotonic() < deadline:
@@ -108,6 +113,7 @@ def fake_proc(tmp_path):
     (["python", "cli.py", "web", "--port", "8808"], "web", None),
     (["bash", "haw", "serve"], "serve", None),
     (["nohup", "./haw", "web"], "web", None),
+    (["/usr/bin/env", "bash", "./haw", "serve"], "serve", None),
     ([], "serve", False),
 ])
 def test_exact_linux_process_identity(fake_proc, argv, mode, expected):
@@ -118,14 +124,47 @@ def test_exact_linux_process_identity(fake_proc, argv, mode, expected):
     assert owns_process(root, "123", mode, proc_root=proc) is expected
 
 
-def test_unknown_and_missing_pid_metadata(fake_proc):
+def test_unknown_and_missing_pid_metadata(fake_proc, monkeypatch):
     from keeper_pid import owns_process
+
+    def missing(pid, flags):
+        assert pid == 999 and flags == 0
+        raise ProcessLookupError
+
+    monkeypatch.setattr(os, "pidfd_open", missing, raising=False)
     root, proc, entry = fake_proc
     assert owns_process(root, "-123", "serve", proc_root=proc) is False
     assert owns_process(root, "0", "serve", proc_root=proc) is False
     assert owns_process(root, "999", "serve", proc_root=proc) is False
     assert owns_process(root, "123", "serve", proc_root=proc) is None
     assert owns_process(root, "123", "serve", proc_root=proc / "absent") is None
+
+
+@pytest.mark.parametrize("visibility,expected", [("hidden", None), ("denied", None),
+                                                   ("unsupported", None), ("gone", False)])
+def test_missing_procfs_entry_requires_independent_absence(fake_proc, monkeypatch, visibility, expected):
+    from keeper_pid import owns_process
+    root, proc, _ = fake_proc
+    opened = []
+
+    def pidfd_open(pid, flags):
+        assert pid == 999 and flags == 0
+        if visibility == "gone":
+            raise ProcessLookupError
+        if visibility == "denied":
+            raise PermissionError
+        fd = os.open(os.devnull, os.O_RDONLY)
+        opened.append(fd)
+        return fd
+
+    if visibility == "unsupported":
+        monkeypatch.delattr(os, "pidfd_open", raising=False)
+    else:
+        monkeypatch.setattr(os, "pidfd_open", pidfd_open, raising=False)
+    assert owns_process(root, "999", "serve", proc_root=proc) is expected
+    for fd in opened:
+        with pytest.raises(OSError):
+            os.fstat(fd)
 
 
 def test_helper_option_like_pid_is_not_healthy():

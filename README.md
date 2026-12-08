@@ -41,8 +41,10 @@ your supervisor when idle. Back up the database and configuration before upgrade
 On Linux, newly generated `state/keep.sh` scripts verify each saved PID against
 the exact checkout and service using procfs before deciding that it is running.
 A foreign or stale PID is never signalled; if ownership cannot be checked, the
-keeper reports an error instead of starting a replacement. Existing generated
-keepers are not overwritten on an unattended upgrade: to adopt this check,
+keeper reports an error instead of starting a replacement. A missing procfs
+entry is treated as stale only if a Linux pidfd check confirms absence;
+on kernels or Python builds without pidfd support, that case remains unknown.
+Existing generated keepers are not overwritten on an unattended upgrade: to adopt this check,
 review the keeper-generation section of `install.sh` and update your own
 supervisor explicitly while idle. See `state/serve.log` and `state/web.log`
 for server startup errors. This check is process identity, not listener readiness.

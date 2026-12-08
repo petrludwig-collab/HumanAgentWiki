@@ -34,6 +34,10 @@ def _inspect(directory, root, mode):
     argv = raw.split(b"\0")
     if argv[-1]:
         return None  # incomplete or altered procfs argument data
+    # haw has an /usr/bin/env bash shebang; the intermediate exec can
+    # briefly contain one extra argv element before bash starts.
+    if len(argv) == 5 and os.path.basename(argv[0]) == b"env" and os.path.basename(argv[1]) == b"bash":
+        argv = argv[1:]
     if len(argv) < 4 or argv[2] != os.fsencode(mode):
         return False
 
@@ -69,6 +73,22 @@ def _inspect(directory, root, mode):
     return True
 
 
+def _confirm_absent(pid):
+    # hidepid can make an existing process look absent in procfs. A pidfd
+    # checks existence without sending a signal. Only ESRCH confirms absence.
+    opener = getattr(os, "pidfd_open", None)
+    if opener is None:
+        return None
+    try:
+        fd = opener(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (OSError, ValueError, OverflowError):
+        return None
+    os.close(fd)
+    return None
+
+
 def owns_process(root, pid_text, mode, *, proc_root=Path("/proc")):
     """True for our exact service, False for a stale/foreign PID, None if uncertain.
 
@@ -92,11 +112,15 @@ def owns_process(root, pid_text, mode, *, proc_root=Path("/proc")):
     try:
         directory = os.open(entry, os.O_RDONLY | os.O_DIRECTORY)
     except FileNotFoundError:
-        return False
+        return _confirm_absent(pid)
     except OSError:
         return None
     try:
         result = _inspect(directory, root, mode)
+        # Recheck negative classifications too: an exec can change the
+        # identity of the same process while the directory remains pinned.
+        if result is False and _inspect(directory, root, mode) is not False:
+            return None
         if not os.path.samestat(os.fstat(directory), entry.stat()):
             return None
         return result
