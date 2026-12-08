@@ -158,6 +158,18 @@ def test_lint_escaped_closing_delimiter_and_code_overlap(tmp_path):
     assert result["broken"] == result["orphans"] == []
 
 
+def test_lint_obsidian_table_escaped_alias_and_backslash_parity(tmp_path):
+    result = audit(tmp_path, {
+        "a.md": "| Odkaz |\n| --- |\n| [[valid\\|Popis]] |\n"
+                + r"[[literal\\|alias]] [[heading#section\|label]]",
+        "valid.md": "note",
+        "literal\\.md": "note",
+        "heading.md": "note",
+    })
+    assert result["complete"]
+    assert result["broken"] == result["orphans"] == []
+
+
 def test_lint_parser_depth_limit_reports_incomplete(tmp_path):
     result = audit(tmp_path, {"a.md": "> " * 22 + "[[missing]]"})
     assert not result["complete"]

@@ -141,8 +141,9 @@ read-only: no embedding, reindex, note edits or automatic repairs. Markdown
 code spans, fenced/indented code, embeds and local heading-only links are
 ignored. Escaped closing delimiters and link candidates containing backticks
 are not interpreted as wikilinks. Note paths (including relative paths), filename stems and frontmatter
-titles match case-insensitively with Unicode normalization. Aliases and heading
-suffixes are stripped; heading existence is not checked. Category-only links,
+titles match case-insensitively with Unicode normalization. Aliases (including
+Obsidian's escaped table alias pipe) and heading suffixes are stripped; heading
+existence is not checked. Category-only links,
 self-links and synthetic category/tag edges do not count as inter-note edges.
 Ambiguous links are reported separately and their potential endpoints are not
 declared orphans. This is a source-level note audit, not a reconstruction of

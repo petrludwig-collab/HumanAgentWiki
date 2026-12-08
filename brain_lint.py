@@ -45,9 +45,18 @@ def _wikilink_rule(state, silent):
         return False
     if not silent:
         token = state.push("haw_embed" if match[1] else "haw_wikilink", "", 0)
-        token.content = body.replace("\\\\", "\\")
+        token.content = body
     state.pos = match.end()
     return True
+
+
+def _link_target(body):
+    target, separator, _ = body.partition("|")
+    # Obsidian table cells escape the alias pipe. Drop only the escaping
+    # backslash, preserving pairs that represent a literal backslash.
+    if separator and (len(target) - len(target.rstrip("\\"))) % 2:
+        target = target[:-1]
+    return target.split("#", 1)[0].replace("\\\\", "\\").strip()
 
 
 def _links(body, parser):
@@ -64,7 +73,7 @@ def _links(body, parser):
             if token.level >= depth_limit:
                 raise _IncompleteAudit("Markdown nesting limit reached")
             if token.type == "haw_wikilink":
-                target = token.content.split("|", 1)[0].split("#", 1)[0].strip()
+                target = _link_target(token.content)
                 if target:
                     targets.add(target)
     return targets
