@@ -3,7 +3,7 @@
 Runs as a local streamable-http service; the embedding model is loaded once and
 kept in memory. Any MCP-compatible agent (Claude, etc.) connects to it.
 
-Tools: brain_search, brain_get, brain_neighbors, brain_write.
+Tools: brain_search, brain_get, brain_neighbors, brain_write, brain_lint.
 """
 import os
 import re
@@ -96,6 +96,24 @@ def brain_search(query: str, k: int = 8, category: str = "", node_type: str = ""
     category / node_type: optional filters. Returns ranked notes with a snippet and
     `updated` (YYYY-MM-DD, the note's last-changed date) so you can spot stale information."""
     return search(query, k, category, node_type)
+
+
+@mcp.tool()
+def brain_lint(limit: int = 50) -> dict:
+    """Audit registered notes' current Markdown sources, without embeddings or writes.
+    Reports unresolved note links (within the index), ambiguous targets and
+    notes without incoming/outgoing inter-note links. Ignores Markdown code,
+    embeds, local heading links and virtual categories. Does not verify
+    headings or semantic contradictions. Limits each result list (1–100);
+    counts cover the full audit, unless complete is false due to read/size errors.
+    """
+    from brain_lint import audit_notes, validate_limit, MAX_NOTES
+    validate_limit(limit)
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT file FROM files ORDER BY file LIMIT %s", (MAX_NOTES + 1,))
+            files = [row[0] for row in cur.fetchall()]
+    return audit_notes(NOTES_DIR, files, limit=limit)
 
 
 @mcp.tool()

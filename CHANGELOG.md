@@ -4,6 +4,11 @@ All notable changes to HumanAgentWiki are recorded here. Format based on
 [Keep a Changelog](https://keepachangelog.com/), and this project aims to follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- Read-only `brain_lint` checks registered Markdown sources for unresolved and ambiguous wikilinks and isolated notes, excluding Markdown code (#2).
+
 ## [1.2.4] - 2026-10-21
 
 ### Fixed
