@@ -3,11 +3,12 @@
 Runs as a local streamable-http service; the embedding model is loaded once and
 kept in memory. Any MCP-compatible agent (Claude, etc.) connects to it.
 
-Tools: brain_search, brain_get, brain_neighbors, brain_write.
+Tools: brain_search, brain_get, brain_neighbors, brain_write, brain_index.
 """
 import os
 import re
 import subprocess
+from datetime import datetime, timezone
 
 from psycopg.rows import dict_row
 
@@ -96,6 +97,66 @@ def brain_search(query: str, k: int = 8, category: str = "", node_type: str = ""
     category / node_type: optional filters. Returns ranked notes with a snippet and
     `updated` (YYYY-MM-DD, the note's last-changed date) so you can spot stale information."""
     return search(query, k, category, node_type)
+
+
+def _index_recency(value, today):
+    """Registry timestamps measure indexing, not the age or validity of a claim."""
+    if value is None:
+        return None, "unknown"
+    day = value.astimezone(timezone.utc).date()
+    age = (today - day).days
+    bucket = "unknown" if age < 0 else "hot" if age <= 7 else "warm" if age <= 30 else "cold"
+    return day.isoformat(), bucket
+
+
+@mcp.tool()
+def brain_index(limit: int = 50, after: str = "") -> dict:
+    """Browse the indexed notes without semantic search or embeddings.
+    One entry per registered file, ordered by file path. Returns up to 100 notes
+    with title, category, type, a short excerpt and the UTC last-indexed date.
+    Recency (days since indexing): hot 0-7, warm 8-30, cold >30, unknown if
+    missing or in the future. Reindexing can reset this date without editing.
+    Pass next_cursor as after to continue; null means the end. Pages reflect
+    the current index, not a frozen snapshot. Read full notes with brain_get."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("limit must be an integer from 1 to 100")
+    if not isinstance(after, str) or "\0" in after:
+        raise ValueError("after must be a file cursor string without NUL")
+    # Limit the registry first. Multiple headings/chunks share a file; use the
+    # earliest chunk for metadata, not its heading as the canonical note title.
+    # A missing chunk is still a registry entry, with unavailable metadata.
+    with connect() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("""
+                WITH page AS (
+                    SELECT file, updated_at AS indexed_at FROM files
+                    WHERE file > %s ORDER BY file LIMIT %s
+                ), first_chunks AS (
+                    SELECT DISTINCT ON (c.file) c.file, c.category, c.node_type,
+                           left(c.meta->>'title', 200) AS note_title,
+                           left(COALESCE(NULLIF(btrim(c.meta->>'description'), ''), c.text), 512)
+                               AS description
+                    FROM chunks c JOIN page p ON p.file = c.file
+                    ORDER BY c.file, c.id
+                )
+                SELECT p.file, p.indexed_at, c.category, c.node_type,
+                       c.note_title, c.description
+                FROM page p LEFT JOIN first_chunks c ON c.file = p.file
+                ORDER BY p.file
+            """, (after, limit + 1))
+            rows = cur.fetchall()
+    today = datetime.now(timezone.utc).date()
+    notes = []
+    for row in rows[:limit]:
+        title = (row["note_title"] or "").strip() or os.path.splitext(os.path.basename(row["file"]))[0]
+        description = " ".join((row["description"] or "").split())
+        if len(description) > 160:
+            description = description[:157].rstrip() + "..."
+        indexed, recency = _index_recency(row["indexed_at"], today)
+        notes.append(dict(file=row["file"], title=title, description=description,
+                          category=row["category"], node_type=row["node_type"],
+                          indexed=indexed, recency=recency))
+    return dict(notes=notes, next_cursor=notes[-1]["file"] if len(rows) > limit else None)
 
 
 @mcp.tool()
