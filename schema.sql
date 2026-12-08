@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS chunks (
     id          bigserial PRIMARY KEY,
     file        text NOT NULL,          -- source markdown file (relative path)
     category    text,                   -- user-defined top-level category
-    node_type   text,                   -- e.g. 'note' | 'hub'
+    node_type   text,                   -- note | hub | evergreen | point-in-time | runnable
     title       text,
     links       text[],                 -- [[wikilinks]] found in the chunk
     tags        text[],                 -- frontmatter tags

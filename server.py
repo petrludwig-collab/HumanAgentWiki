@@ -93,7 +93,8 @@ def search(query, k=8, category="", node_type=""):
 def brain_search(query: str, k: int = 8, category: str = "", node_type: str = "") -> list:
     """Hybrid semantic + keyword search over the notes.
     query: search text (any language). k: number of results.
-    category / node_type: optional filters. Returns ranked notes with a snippet and
+    category / node_type: optional filters. Types: note, hub, evergreen,
+    point-in-time, runnable; empty means all. Returns ranked notes with a snippet and
     `updated` (YYYY-MM-DD, the note's last-changed date) so you can spot stale information."""
     return search(query, k, category, node_type)
 
@@ -156,17 +157,22 @@ def _git(*args):
 
 @mcp.tool()
 def brain_write(title: str, text: str, category: str = "uncategorized",
-                tags: list = None, links: list = None, node_type: str = "note") -> dict:
+                tags: list = None, links: list = None, node_type: str | None = None) -> dict:
     """Create or update a note: writes a Markdown file, git-commits it, and re-indexes it so
     search/read see it immediately. Before creating a new note it looks for an existing note with
     the same title and updates that one instead of making a duplicate.
 
     title: note title (also its kebab-cased filename). text: Markdown body.
     category: top-level folder. tags / links: optional lists (links become [[wikilinks]]).
-    node_type: 'note' or 'hub'. Returns {ok, file, action: 'created'|'updated'}."""
+    node_type: note, hub, evergreen, point-in-time, or runnable. Omit (or null)
+    to preserve the existing type on update, or default to note on creation.
+    Explicit note resets the type. Runnable notes are descriptive, not executed.
+    Returns {ok, file, action: 'created'|'updated'}."""
     title = (title or "").strip()
     if not title:
         return {"ok": False, "error": "title required"}
+    if node_type is not None and node_type not in index.NOTE_TYPES:
+        return {"ok": False, "error": "invalid node_type; use " + ", ".join(index.NOTE_TYPES)}
     cat = _safe_folder(category)
     rel = os.path.join(cat, _slugify(title) + ".md")
     # de-dup: if a note with this exact title already exists, update it in place
@@ -181,7 +187,20 @@ def brain_write(title: str, text: str, category: str = "uncategorized",
         return {"ok": False, "error": str(e)}
     existed = os.path.exists(path)
     front = [f"title: {title}", f"category: {cat}"]
-    if node_type and node_type != "note":
+    if node_type is None and existed:
+        # Keep the existing type declaration, including unknown legacy values.
+        # Read only frontmatter lines; never copy body text as metadata.
+        try:
+            with open(path, encoding="utf-8") as f:
+                old = f.read()
+        except (OSError, UnicodeError):
+            return {"ok": False, "error": "cannot read existing note type"}
+        if old.startswith("---"):
+            end = old.find("\n---", 3)
+            if end != -1:
+                front.extend(line for line in old[3:end].splitlines()
+                             if ":" in line and line.split(":", 1)[0].strip() == "type")
+    elif node_type is not None and node_type != "note":
         front.append(f"type: {node_type}")
     if tags:
         clean = [t.strip() for t in tags if t and t.strip()]

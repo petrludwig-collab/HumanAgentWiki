@@ -507,7 +507,7 @@
             return `<span class="tag${nd?' tag-node':''}" onclick="openTag('${String(t).replace(/'/g,"\\'")}')">🏷 ${esc(t)}</span>`;
           }).join("");
         const _c = n.category || "";
-        document.getElementById("note-meta").innerHTML = (_c ? `<span class="metacat" onclick="openCategory('${_c.replace(/'/g,"\\'")}')">${esc(_c)}</span> - ` : "") + esc(n.id);
+        document.getElementById("note-meta").innerHTML = (_c ? `<span class="metacat" onclick="openCategory('${_c.replace(/'/g,"\\'")}')">${esc(_c)}</span> - ` : "") + esc(n.id) + " · " + esc(n.node_type || "note");
         document.getElementById("note-body").innerHTML = renderBody(n.body);
         const bl = n.backlinks || [];
         document.getElementById("note-backlinks").innerHTML = bl.length
@@ -525,6 +525,7 @@
       nb.innerHTML =
         '<div class="field"><label>Title</label><input class="f" id="edit-title"></div>'
       + '<div class="field"><label>Category</label><select class="f" id="edit-cat">'+catOptions(curNote.category)+'</select></div>'
+      + '<div class="field"><label for="edit-type">Note type</label><select class="f" id="edit-type"><option value="">Keep existing / default</option><option value="note">Note</option><option value="hub">Hub</option><option value="evergreen">Evergreen</option><option value="point-in-time">Point in time</option><option value="runnable">Runnable recipe</option></select></div>'
       + '<div class="field"><label>Tags</label><div class="tagedit" id="tagedit"><span id="tag-chips"></span><input id="tag-input" class="taginput" placeholder="add tag…" autocomplete="off"></div><div id="tag-suggest" class="tagsuggest"></div></div>'
       + '<div class="field"><label>Text - type [[ to link other notes</label><textarea id="edit-area" spellcheck="false"></textarea></div>'
       + '<div class="edit-actions"><button class="btn blue" id="edit-save">💾 Save</button><button class="btn" id="edit-cancel">Cancel</button>'
@@ -586,7 +587,8 @@
       try {
         const r = await fetch("/api/note", { method:"POST", headers:{"Content-Type":"application/json"},
           body: JSON.stringify({ category: document.getElementById("edit-cat").value, title,
-            text: document.getElementById("edit-area").value, file: curNote.id || null, tags: editTags }) }).then(r=>r.json());
+            text: document.getElementById("edit-area").value, file: curNote.id || null, tags: editTags,
+            node_type: document.getElementById("edit-type").value || null }) }).then(r=>r.json());
         if(r.ok){ document.getElementById("note-backlinks").style.display=""; await reloadGraph(); await openNote(r.file, false); }
         else st.textContent = "error: " + (r.detail||"not saved");
       } catch(e){ st.textContent = "error: " + e.message; }

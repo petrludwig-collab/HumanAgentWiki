@@ -317,7 +317,8 @@ def get_note(file: str):
     backlinks = [{"id": r["file"], "label": r["title"]} for r in cur.fetchall()]
     conn.close()
     return {"id": file, "title": title, "category": category, "body": body.strip(),
-            "tags": tags, "backlinks": backlinks}
+            "tags": tags, "backlinks": backlinks,
+            "node_type": index.indexed_note_type(fm.get("type"))}
 
 
 class NoteIn(BaseModel):
@@ -326,6 +327,7 @@ class NoteIn(BaseModel):
     text: str
     file: Optional[str] = None
     tags: Optional[list[str]] = None
+    node_type: Optional[str] = None
 
 
 @app.post("/api/note")
@@ -334,12 +336,14 @@ def save_note(n: NoteIn):
     cat = (n.category.strip() or "uncategorized")
     if not title:
         raise HTTPException(400, "title required")
+    if n.node_type is not None and n.node_type not in index.NOTE_TYPES:
+        raise HTTPException(400, "invalid node_type; use " + ", ".join(index.NOTE_TYPES))
     rel = n.file or os.path.join(cat, slugify(title) + ".md")
     path = safe_md_path(rel)
     # Preserve existing frontmatter (tags, dates, custom fields); only title and
     # category are edited here — never silently drop the rest of the note's metadata.
     extra = []
-    if n.file and os.path.exists(path):
+    if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             old = f.read()
         if old.startswith("---"):
@@ -348,9 +352,13 @@ def save_note(n: NoteIn):
                 for line in old[3:end].splitlines():
                     key = line.split(":", 1)[0].strip() if ":" in line else ""
                     # drop title/category (re-set below); drop tags only if the client sent new ones
-                    if key and key not in ("title", "category") and not (key == "tags" and n.tags is not None):
+                    if (key and key not in ("title", "category")
+                            and not (key == "tags" and n.tags is not None)
+                            and not (key == "type" and n.node_type is not None)):
                         extra.append(line)
     front_lines = [f"title: {title}", f"category: {cat}"]
+    if n.node_type is not None and n.node_type != "note":
+        front_lines.append(f"type: {n.node_type}")
     if n.tags is not None:
         front_lines.append("tags: [" + ", ".join(t.strip() for t in n.tags if t.strip()) + "]")
     front = "\n".join(front_lines + extra)
