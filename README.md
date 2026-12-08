@@ -38,6 +38,16 @@ For updates, pull the reviewed version and re-run `./install.sh`. An existing
 `.env` preserves your database, model, notes and web authentication. The installer
 then stops before changing agents or services: restart **only this wiki** through
 your supervisor when idle. Back up the database and configuration before upgrades.
+On Linux, newly generated `state/keep.sh` scripts verify each saved PID against
+the exact checkout and service using procfs before deciding that it is running.
+A foreign or stale PID is never signalled; if ownership cannot be checked, the
+keeper reports an error instead of starting a replacement. A missing procfs
+entry is treated as stale only if a Linux pidfd check confirms absence;
+on kernels or Python builds without pidfd support, that case remains unknown.
+Existing generated keepers are not overwritten on an unattended upgrade: to adopt this check,
+review the keeper-generation section of `install.sh` and update your own
+supervisor explicitly while idle. See `state/serve.log` and `state/web.log`
+for server startup errors. This check is process identity, not listener readiness.
 A mismatched embedding dimension is a migration requiring explicit operator action;
 the installer never deletes index tables to resolve it. `.env` values are literal
 `KEY=value` data (no shell expansion or surrounding shell quotes).
