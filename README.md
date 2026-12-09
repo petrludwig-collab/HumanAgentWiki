@@ -133,7 +133,32 @@ Then point any MCP client at `http://127.0.0.1:8802/mcp`. For Claude Code:
 claude mcp add --transport http humanagentwiki http://127.0.0.1:8802/mcp
 ```
 
-Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`.
+Tools exposed: `brain_search`, `brain_get`, `brain_neighbors`, `brain_write`.
+
+### Optional recency adjustment
+
+Search uses Reciprocal Rank Fusion (RRF) by default. To gently favor recent
+time-sensitive notes, pass `recency_half_life_days=30` to `brain_search`, run
+`python cli.py search "query" --recency-half-life-days 30`, or supply
+`recency_half_life_days=30` to `/api/search`. Zero (the default) preserves the
+original ranking; positive integer values from 1 through 3650 set the half-life
+of the age-sensitive portion of the score. No web UI setting is required or
+changed.
+
+Only chunks indexed as `point-in-time` are attenuated, by the multiplier
+`0.75 + 0.25 * 2**(-age_days / half_life_days)`, applied after RRF and before
+top-k selection. At 30-day half-life, a 30-day-old chunk retains 87.5% of its
+score; very old chunks retain at least 75%. Other types, missing timestamps
+and future timestamps are neutral. Age is measured in UTC calendar days from
+the existing chunk index timestamp (`updated_at`), not the date of the
+observation itself: reindexing can make an old note appear recent. The
+retrieval pool, filters, response shape and embedding calls are unchanged.
+
+The policy has no effect on a vault without indexed `point-in-time` chunks.
+It is intended to complement typed-note support (PR #27); existing unchanged
+sources need to be indexed with that support before they can benefit. This is
+a ranking heuristic, not evidence that a note is obsolete or true, and not a
+claim of measured retrieval-quality improvement.
 
 ## Web UI
 

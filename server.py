@@ -8,6 +8,7 @@ Tools: brain_search, brain_get, brain_neighbors, brain_write.
 import os
 import re
 import subprocess
+from datetime import datetime, timezone
 
 from psycopg.rows import dict_row
 
@@ -62,9 +63,37 @@ def _hit(row):
                 snippet=text[:400] + ("..." if len(text) > 400 else ""))
 
 
-def search(query, k=8, category="", node_type=""):
+def validate_recency_half_life(value):
+    """Zero disables decay; positive whole days tune its gentle curve."""
+    if type(value) is not int or not 0 <= value <= 3650:
+        raise ValueError("recency_half_life_days must be an integer from 0 to 3650")
+
+
+def _recency_now():
+    return datetime.now(timezone.utc)
+
+
+def _recency_weight(row, half_life_days, now):
+    """At most 25% attenuation, only for explicitly time-sensitive notes."""
+    if not half_life_days or row.get("node_type") != "point-in-time":
+        return 1.0
+    updated = row.get("updated_at")
+    if not isinstance(updated, datetime) or updated.utcoffset() is None:
+        return 1.0
+    age = (now.astimezone(timezone.utc).date() -
+           updated.astimezone(timezone.utc).date()).days
+    if age <= 0:
+        return 1.0
+    # Half-life of the age-sensitive portion of the score, not the entire score.
+    return 0.75 + 0.25 * 2.0 ** (-age / half_life_days)
+
+
+def search(query, k=8, category="", node_type="", *, recency_half_life_days=0):
     """Hybrid semantic + keyword search with Reciprocal Rank Fusion. A plain
-    function so both the MCP tool and the CLI can call it."""
+    function so both the MCP tool and the CLI can call it. Optional recency
+    attenuation is applied after fusion, before top-k selection.
+    """
+    validate_recency_half_life(recency_half_life_days)
     qvec = embed(query)[0]
     fcl, fparams = _filters(category, node_type)
     pool = max(k * 4, 30)
@@ -85,17 +114,26 @@ def search(query, k=8, category="", node_type=""):
         for rank, row in enumerate(rows):
             fused.setdefault(row["id"], [row, 0.0])
             fused[row["id"]][1] += 1.0 / (60 + rank)
+    if recency_half_life_days:
+        now = _recency_now()
+        for pair in fused.values():
+            pair[1] *= _recency_weight(pair[0], recency_half_life_days, now)
     ranked = sorted(fused.values(), key=lambda pair: -pair[1])[:k]
     return [_hit(row) for row, _score in ranked]
 
 
 @mcp.tool()
-def brain_search(query: str, k: int = 8, category: str = "", node_type: str = "") -> list:
+def brain_search(query: str, k: int = 8, category: str = "", node_type: str = "",
+                 recency_half_life_days: int = 0) -> list:
     """Hybrid semantic + keyword search over the notes.
     query: search text (any language). k: number of results.
     category / node_type: optional filters. Returns ranked notes with a snippet and
-    `updated` (YYYY-MM-DD, the note's last-changed date) so you can spot stale information."""
-    return search(query, k, category, node_type)
+    `updated` (YYYY-MM-DD, the indexed chunk's timestamp) so you can spot staleness.
+    recency_half_life_days: 0 (default) keeps original ranking; 1–3650 enables
+    bounded age attenuation for point-in-time notes only. For example, 30 days
+    reduces their RRF score by 12.5% at 30 days, approaching 25% for very old
+    chunks. Reindexing resets timestamps; this is not the event's actual date."""
+    return search(query, k, category, node_type, recency_half_life_days=recency_half_life_days)
 
 
 @mcp.tool()

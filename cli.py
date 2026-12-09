@@ -31,8 +31,12 @@ def cmd_index(args):
 
 
 def cmd_search(args):
-    from server import search
-    rows = search(args.query, k=args.k)
+    from server import search, validate_recency_half_life
+    try:
+        validate_recency_half_life(args.recency_half_life_days)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    rows = search(args.query, k=args.k, recency_half_life_days=args.recency_half_life_days)
     if not rows:
         print("(no results)"); return
     for r in rows:
@@ -63,7 +67,10 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init-db").set_defaults(fn=cmd_init_db)
     pi = sub.add_parser("index"); pi.add_argument("--full", action="store_true"); pi.set_defaults(fn=cmd_index)
-    ps = sub.add_parser("search"); ps.add_argument("query"); ps.add_argument("-k", type=int, default=8); ps.set_defaults(fn=cmd_search)
+    ps = sub.add_parser("search"); ps.add_argument("query"); ps.add_argument("-k", type=int, default=8)
+    ps.add_argument("--recency-half-life-days", type=int, default=0,
+                    help="0 (default) disables age attenuation; 1–3650 days for point-in-time notes")
+    ps.set_defaults(fn=cmd_search)
     sub.add_parser("serve").set_defaults(fn=cmd_serve)
     pw = sub.add_parser("web"); pw.add_argument("--port", type=int, default=None); pw.set_defaults(fn=cmd_web)
     pt = sub.add_parser("selftest")

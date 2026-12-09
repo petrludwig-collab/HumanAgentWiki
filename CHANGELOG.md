@@ -4,6 +4,11 @@ All notable changes to HumanAgentWiki are recorded here. Format based on
 [Keep a Changelog](https://keepachangelog.com/), and this project aims to follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- Optional bounded recency adjustment for time-sensitive search results, with the original RRF ranking retained by default (#2).
+
 ## [1.2.4] - 2026-10-21
 
 ### Fixed
