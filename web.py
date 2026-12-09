@@ -13,9 +13,9 @@ import re
 import json
 import subprocess
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Annotated, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
@@ -523,8 +523,9 @@ def graph():
 
 # ---------- search ----------
 @app.get("/api/search")
-def api_search(q: str, k: int = 10):
-    return server.search(q, k=k)
+def api_search(q: str, k: int = 10,
+               recency_half_life_days: Annotated[int, Query(ge=0, le=3650)] = 0):
+    return server.search(q, k=k, recency_half_life_days=recency_half_life_days)
 
 
 # ---------- tags ----------
