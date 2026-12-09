@@ -133,6 +133,18 @@ def test_recency_mcp_schema_and_actual_dispatch(retrieval, monkeypatch):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("bad", [True, "30", 30.0, -1, 3651, 1.5, None])
+def test_recency_mcp_rejects_invalid_json_values_before_search(monkeypatch, bad):
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    search = Mock(return_value=[])
+    monkeypatch.setattr(server, "search", search)
+    with pytest.raises(ToolError):
+        asyncio.run(server.mcp.call_tool("brain_search", {"query": "fixture",
+                                                         "recency_half_life_days": bad}))
+    search.assert_not_called()
+
+
 def test_recency_cli_option_and_default(monkeypatch):
     search = Mock(return_value=[])
     monkeypatch.setattr(server, "search", search)

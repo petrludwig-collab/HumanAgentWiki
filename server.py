@@ -9,8 +9,10 @@ import os
 import re
 import subprocess
 from datetime import datetime, timezone
+from typing import Annotated
 
 from psycopg.rows import dict_row
+from pydantic import Field
 
 from common import connect, embed, MCP_HOST, MCP_PORT, NOTES_DIR
 import index
@@ -124,7 +126,7 @@ def search(query, k=8, category="", node_type="", *, recency_half_life_days=0):
 
 @mcp.tool()
 def brain_search(query: str, k: int = 8, category: str = "", node_type: str = "",
-                 recency_half_life_days: int = 0) -> list:
+                 recency_half_life_days: Annotated[int, Field(strict=True, ge=0, le=3650)] = 0) -> list:
     """Hybrid semantic + keyword search over the notes.
     query: search text (any language). k: number of results.
     category / node_type: optional filters. Returns ranked notes with a snippet and
